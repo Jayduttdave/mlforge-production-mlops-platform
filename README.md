@@ -195,9 +195,6 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/predict \
 | [Deployment Runbook](docs/DEPLOYMENT_RUNBOOK.md) | Step-by-step local, Docker Compose, GitHub Actions, AWS Terraform & rollback instructions |
 | [Troubleshooting Guide](docs/TROUBLESHOOTING.md) | Symptom-to-resolution matrix covering `401`, `413`, `422`, `429`, `500`, `503`, `504` & infrastructure faults |
 | [Reliability & Security](docs/RELIABILITY_SECURITY.md) | Threat model, middleware controls, degradation design, alerts, container hardening & secret handling |
-| [Interview Preparation Guide](docs/INTERVIEW_GUIDE.md) | 30s/1m/2m pitches + 50+ curated Architecture, ML, MLOps, Production, AWS & candid edge-case Q&As |
-| [Portfolio Descriptions](docs/PORTFOLIO_DESCRIPTION.md) | Ready-to-use Resume bullets, LinkedIn summary, GitHub overview & recruiter blurb |
 | [Demo & Screenshot Guide](docs/DEMO_GUIDE.md) | Ordered demo flow and local walkthrough script |
 | [Control Center UI (`/dashboard`)](docs/CONTROL_CENTER.md) | Web UI architecture, routes, components & local/Docker startup |
 | Module Guides | [MLflow](docs/MLFLOW.md) · [Serving](docs/SERVING.md) · [Docker](docs/DOCKER.md) · [CI/CD](docs/CI_CD.md) · [AWS Deployment](docs/AWS_DEPLOYMENT.md) · [Monitoring](docs/MONITORING.md) |
-| Phase Reports | [Phase 0](PHASE_0_COMPLETION_REPORT.md) · [Phase 1](PHASE_1_COMPLETION_REPORT.md) · [Phase 2](PHASE_2_COMPLETION_REPORT.md) · [Phase 3](PHASE_3_COMPLETION_REPORT.md) · [Phase 4](PHASE_4_COMPLETION_REPORT.md) · [Phase 5](PHASE_5_COMPLETION_REPORT.md) · [Phase 6](PHASE_6_COMPLETION_REPORT.md) · [Phase 7](PHASE_7_COMPLETION_REPORT.md) · [Phase 8](PHASE_8_COMPLETION_REPORT.md) · [Phase 9](PHASE_9_COMPLETION_REPORT.md) |
