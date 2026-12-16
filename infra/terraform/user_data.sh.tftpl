@@ -1,0 +1,79 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf update -y
+dnf install -y docker awscli amazon-cloudwatch-agent
+systemctl enable --now docker
+systemctl enable --now amazon-ssm-agent
+
+docker --version
+
+mkdir -p /opt/mlforge/mlflow/db
+cat <<EOF >/opt/mlforge/cloud.env
+AWS_REGION=${aws_region}
+AWS_DEFAULT_REGION=${aws_region}
+S3_BUCKET=${s3_bucket}
+ECR_REPOSITORY_URL=${ecr_repository_url}
+API_LOG_GROUP=${api_log_group}
+MLFLOW_LOG_GROUP=${mlflow_log_group}
+MLFORGE_SERVING_MODEL_NAME=${model_name}
+MLFORGE_SERVING_MODEL_ALIAS=${model_alias}
+API_PORT=${api_port}
+EOF
+chmod 600 /opt/mlforge/cloud.env
+
+# Create isolated internal Docker network for EC2-local MLflow <-> API communication
+docker network inspect mlforge-cloud >/dev/null 2>&1 || docker network create mlforge-cloud
+
+# Build lightweight internal MLflow server image backed by EC2 SQLite metadata + S3 artifacts
+mkdir -p /opt/mlforge/mlflow-image
+cat <<'DOCKERFILE' >/opt/mlforge/mlflow-image/Dockerfile
+FROM python:3.12-slim
+RUN pip install --no-cache-dir "mlflow==2.22.5" "sqlalchemy>=2.0.0,<2.1.0" "boto3>=1.35.0,<2.0.0"
+EXPOSE 5000
+DOCKERFILE
+
+docker build -t mlforge-cloud-mlflow:2.22.5 /opt/mlforge/mlflow-image
+
+docker rm -f mlforge-mlflow >/dev/null 2>&1 || true
+docker run -d \
+  --name mlforge-mlflow \
+  --network mlforge-cloud \
+  --network-alias mlflow \
+  --restart unless-stopped \
+  -p 127.0.0.1:5000:5000 \
+  -v /opt/mlforge/mlflow/db:/mlflow/db \
+  -e AWS_REGION="${aws_region}" \
+  -e AWS_DEFAULT_REGION="${aws_region}" \
+  --log-driver awslogs \
+  --log-opt awslogs-region="${aws_region}" \
+  --log-opt awslogs-group="${mlflow_log_group}" \
+  --log-opt awslogs-stream="mlflow-server" \
+  mlforge-cloud-mlflow:2.22.5 \
+  mlflow server \
+  --host 0.0.0.0 \
+  --port 5000 \
+  --backend-store-uri sqlite:////mlflow/db/mlflow.db \
+  --serve-artifacts \
+  --artifacts-destination "s3://${s3_bucket}/mlflow-artifacts/"
+
+cat <<EOF >/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+{
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/cloud-init-output.log",
+            "log_group_name": "${api_log_group}",
+            "log_stream_name": "{instance_id}/cloud-init-output"
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json || true

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MLForge Control Center — Production ML Platform</title>
+  <link rel="stylesheet" href="/dashboard/assets/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button
+          id="sidebar-toggle"
+          class="icon-btn mobile-only"
+          type="button"
+          aria-label="Toggle navigation sidebar"
+          aria-expanded="false"
+          aria-controls="sidebar"
+        >
+          <span aria-hidden="true">&#9776;</span>
+        </button>
+        <a href="#overview" class="brand" data-nav="overview">
+          <span class="brand-mark" aria-hidden="true">MF</span>
+          <span class="brand-text">
+            <strong>MLForge</strong>
+            <span>Production ML Platform</span>
+          </span>
+        </a>
+      </div>
+
+      <nav class="topnav" aria-label="Primary navigation">
+        <a href="#overview" class="topnav-link is-active" data-nav="overview">Overview</a>
+        <a href="#model" class="topnav-link" data-nav="model">Model</a>
+        <a href="#predictions" class="topnav-link" data-nav="predictions">Predictions</a>
+        <a href="#monitoring" class="topnav-link" data-nav="monitoring">Monitoring</a>
+        <a href="#drift" class="topnav-link" data-nav="drift">Drift</a>
+        <a href="#infrastructure" class="topnav-link" data-nav="infrastructure">Infrastructure</a>
+        <a href="#security" class="topnav-link" data-nav="security">Security</a>
+        <a href="/docs" class="topnav-link topnav-external" target="_blank" rel="noopener noreferrer">
+          API Docs &#8599;
+        </a>
+      </nav>
+
+      <div class="topbar-right">
+        <span id="env-indicator" class="env-pill" title="Detected runtime environment">ENV: --</span>
+        <button
+          id="auth-key-btn"
+          class="ghost-btn"
+          type="button"
+          title="Configure optional X-API-Key header for this browser session"
+        >
+          Auth: Checking...
+        </button>
+        <button
+          id="refresh-btn"
+          class="ghost-btn"
+          type="button"
+          title="Refresh live health, model, metrics, and drift telemetry"
+        >
+          &#8635; Refresh
+        </button>
+        <button
+          id="theme-toggle"
+          class="icon-btn"
+          type="button"
+          aria-label="Toggle dark or light theme"
+          title="Toggle color theme"
+        >
+          <span id="theme-icon" aria-hidden="true">&#9788;</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <div class="workspace-frame">
+      <!-- Sidebar Navigation -->
+      <aside id="sidebar" class="sidebar" aria-label="Platform sections">
+        <div class="sidebar-brand-block">
+          <div class="sidebar-title">MLForge</div>
+          <div class="sidebar-subtitle">Control Center</div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Dashboard modules">
+          <div class="nav-group-label">Platform</div>
+          <button type="button" class="side-link is-active" data-nav="overview">Overview</button>
+          <button type="button" class="side-link" data-nav="model">Model Registry</button>
+          <button type="button" class="side-link" data-nav="predictions">Prediction Lab</button>
+
+          <div class="nav-group-label">Observability</div>
+          <button type="button" class="side-link" data-nav="monitoring">Monitoring</button>
+          <button type="button" class="side-link" data-nav="drift">Drift Detection</button>
+
+          <div class="nav-group-label">Operations &amp; Cloud</div>
+          <button type="button" class="side-link" data-nav="infrastructure">Infrastructure</button>
+          <button type="button" class="side-link" data-nav="cicd">CI/CD</button>
+          <button type="button" class="side-link" data-nav="security">Security</button>
+          <button type="button" class="side-link" data-nav="architecture">Architecture</button>
+          <button type="button" class="side-link" data-nav="api-docs">API Documentation</button>
+        </nav>
+
+        <div class="sidebar-footer" aria-live="polite">
+          <div class="sidebar-footer-title">System Status</div>
+          <div id="sidebar-system-status" class="sidebar-status-list">
+            <div class="status-row">
+              <span>API Process</span>
+              <span class="status-badge status-neutral">CHECKING</span>
+            </div>
+            <div class="status-row">
+              <span>Model Pipeline</span>
+              <span class="status-badge status-neutral">CHECKING</span>
+            </div>
+            <div class="status-row">
+              <span>Monitoring Store</span>
+              <span class="status-badge status-neutral">CHECKING</span>
+            </div>
+          </div>
+          <div id="last-sync-label" class="sidebar-meta">Last synced: --</div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main id="main-content" class="main-content" tabindex="-1">
+        <div id="global-alert-banner" class="global-banner" hidden role="alert"></div>
+        <div id="view-root" class="view-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Optional Session API Key Modal -->
+  <dialog id="auth-dialog" class="modal-dialog" aria-labelledby="auth-dialog-title">
+    <form id="auth-form" method="dialog" class="modal-card">
+      <div class="modal-header">
+        <h2 id="auth-dialog-title">API Key Session Authentication</h2>
+        <button id="auth-close-btn" type="button" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <p class="modal-copy">
+        When <code>MLFORGE_API_AUTH_ENABLED=true</code>, protected endpoints require a valid
+        <code>X-API-Key</code>. The key stays strictly in this browser tab&apos;s session storage and is never persisted to disk.
+      </p>
+      <label class="field-label" for="session-api-key-input">API Key</label>
+      <input
+        id="session-api-key-input"
+        type="password"
+        autocomplete="off"
+        placeholder="Enter MLFORGE_API_KEY"
+        class="text-input"
+      />
+      <div class="modal-actions">
+        <button id="clear-api-key-btn" type="button" class="ghost-btn">Clear Key</button>
+        <button type="submit" class="primary-btn">Save &amp; Reconnect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/dashboard/assets/app.js"></script>
+</body>
+</html>

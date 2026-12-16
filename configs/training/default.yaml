@@ -1,0 +1,117 @@
+# MLForge Phase 1 Default Training Configuration
+seed: 42
+dataset_path: data/raw/telco_customer_churn.csv
+output_dir: artifacts
+
+split:
+  test_size: 0.2
+  cv_folds: 5
+  stratify: true
+
+validation:
+  min_rows: 100
+  max_missing_fraction_per_column: 0.30
+  fail_on_warnings: false
+
+features:
+  target_column: Churn
+  positive_label: "Yes"
+  negative_label: "No"
+  identifier_columns:
+    - customerID
+  excluded_columns: []
+  numeric_columns:
+    - tenure
+    - MonthlyCharges
+    - TotalCharges
+  categorical_columns:
+    - gender
+    - SeniorCitizen
+    - Partner
+    - Dependents
+    - PhoneService
+    - MultipleLines
+    - InternetService
+    - OnlineSecurity
+    - OnlineBackup
+    - DeviceProtection
+    - TechSupport
+    - StreamingTV
+    - StreamingMovies
+    - Contract
+    - PaperlessBilling
+    - PaymentMethod
+
+models:
+  logistic_regression:
+    alpha: 1.0
+    max_iter: 1000
+    class_weight: balanced
+  random_forest:
+    n_estimators: 300
+    max_depth: 10
+    min_samples_leaf: 5
+    class_weight: balanced
+    n_jobs: 1
+  gradient_boosting:
+    n_estimators: 200
+    learning_rate: 0.05
+    max_depth: 3
+    subsample: 0.8
+  xgboost:
+    n_estimators: 250
+    learning_rate: 0.05
+    max_depth: 4
+    subsample: 0.8
+    colsample_bytree: 0.8
+    eval_metric: aucpr
+    n_jobs: 1
+
+selection:
+  primary_metric: pr_auc
+  secondary_metric: recall
+  tie_tolerance: 0.005
+  min_recall_floor: 0.50
+  decision_threshold: 0.50
+
+mlflow:
+  enabled: true
+  tracking_uri: sqlite:///mlflow.db
+  artifact_location: mlartifacts
+  experiment_name: MLForge-Churn
+  registered_model_name: MLForge-Churn-Model
+  project_version: "0.2.0"
+  promote_to_production: false
+
+serving:
+  host: "0.0.0.0"
+  port: 8000
+  model_name: "MLForge-Churn-Model"
+  model_alias: "approved"
+  max_batch_size: 100
+  max_request_bytes: 1048576
+  request_timeout_seconds: 30.0
+  model_load_timeout_seconds: 30.0
+  monitoring_timeout_seconds: 5.0
+  rate_limit_enabled: true
+  rate_limit_requests: 120
+  rate_limit_window_seconds: 60
+  api_auth_enabled: false
+
+monitoring:
+  enabled: true
+  baseline_path: artifacts/monitoring/reference_baseline.json
+  db_path: artifacts/monitoring/monitoring.db
+  window_size: 500
+  min_samples_for_drift: 30
+  moderate_drift_threshold: 0.10
+  numerical_drift_threshold: 0.20
+  categorical_drift_threshold: 0.20
+  prediction_drift_threshold: 0.20
+  max_records: 5000
+  psi_bins: 10
+  alerts:
+    high_error_rate_threshold: 0.05
+    high_latency_p95_seconds: 1.0
+    high_prediction_failure_rate_threshold: 0.05
+    significant_drift_status_code: 2

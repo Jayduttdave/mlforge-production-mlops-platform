@@ -1,0 +1,79 @@
+groups:
+  - name: mlforge.serving.alerts
+    rules:
+      # Threshold aligned with configs/training/default.yaml -> monitoring.alerts.high_error_rate_threshold (0.05)
+      - alert: MLForgeHighErrorRate
+        expr: >
+          (sum(rate(mlforge_http_requests_total{status_code=~"5.."}[5m])) or vector(0))
+          / clamp_min(sum(rate(mlforge_http_requests_total[5m])), 1e-9)
+          > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          service: mlforge-api
+        annotations:
+          summary: "High 5xx error rate on MLForge API"
+          description: "HTTP 5xx error ratio exceeded 5% over the last 5 minutes."
+
+      # Threshold aligned with monitoring.alerts.high_latency_p95_seconds (1.0s)
+      - alert: MLForgeHighLatencyP95
+        expr: >
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(mlforge_http_request_latency_seconds_bucket[5m]))
+          ) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+          service: mlforge-api
+        annotations:
+          summary: "Elevated p95 request latency on MLForge API"
+          description: "p95 HTTP latency exceeded 1.0s for 5 minutes."
+
+      # Threshold aligned with monitoring.alerts.significant_drift_status_code (2)
+      - alert: MLForgeSignificantDrift
+        expr: mlforge_drift_status_code >= 2
+        for: 5m
+        labels:
+          severity: warning
+          service: mlforge-api
+        annotations:
+          summary: "Significant feature or prediction drift detected"
+          description: "mlforge_drift_status_code is >= 2 (significant PSI drift > 0.20)."
+
+      - alert: MLForgeApiUnavailable
+        expr: up{job="mlforge-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: mlforge-api
+        annotations:
+          summary: "MLForge API scrape target unreachable"
+          description: "Prometheus cannot scrape http://api:8000/metrics for 1 minute."
+
+      # Threshold aligned with monitoring.alerts.high_prediction_failure_rate_threshold (0.05)
+      - alert: MLForgeHighPredictionFailureRate
+        expr: >
+          (sum(rate(mlforge_prediction_errors_total[5m])) or vector(0))
+          / clamp_min(
+            sum(rate(mlforge_predictions_total[5m]))
+            + (sum(rate(mlforge_prediction_errors_total[5m])) or vector(0)),
+            1e-9
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          service: mlforge-api
+        annotations:
+          summary: "High model prediction failure rate"
+          description: "Model inference error ratio exceeded 5% over the last 5 minutes."
+
+      - alert: MLForgeMonitoringStoreDegraded
+        expr: mlforge_monitoring_store_degraded == 1
+        for: 5m
+        labels:
+          severity: warning
+          service: mlforge-api
+        annotations:
+          summary: "MLForge monitoring store is degraded"
+          description: "BoundedMonitoringStore encountered persistence/read errors; inference continues serving."

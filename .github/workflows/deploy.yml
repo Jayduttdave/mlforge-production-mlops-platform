@@ -1,0 +1,150 @@
+name: Deploy to AWS
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_sha:
+        description: "Optional existing immutable Git SHA in ECR to deploy/rollback (leave empty to deploy current SHA)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to AWS EC2
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'mlforge-api' }}
+    steps:
+      - name: Determine target immutable commit SHA
+        id: target
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.rollback_sha }}" ]]; then
+            echo "sha=${{ inputs.rollback_sha }}" >> "${GITHUB_OUTPUT}"
+            echo "skip_build=true" >> "${GITHUB_OUTPUT}"
+          elif [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            echo "sha=${{ github.event.workflow_run.head_sha }}" >> "${GITHUB_OUTPUT}"
+            echo "skip_build=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "sha=${{ github.sha }}" >> "${GITHUB_OUTPUT}"
+            echo "skip_build=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Checkout verified commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        if: steps.target.outputs.skip_build != 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push immutable SHA image to ECR
+        if: steps.target.outputs.skip_build != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.target.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Set up Python 3.12 and uv
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Sync verified dataset to S3
+        run: |
+          uv run python scripts/download_data.py \
+            --expected-sha256 16320c9c1ec72448db59aa0a26a0b95401046bef5d02fd3aeb906448e3055e91
+          uv run python scripts/aws_init_cloud.py \
+            --bucket "${{ vars.MLFORGE_S3_BUCKET }}" \
+            --region "${{ env.AWS_REGION }}"
+
+      - name: Deploy immutable container to EC2 via AWS SSM
+        id: ssm
+        run: |
+          DEPLOY_B64="$(base64 -w0 scripts/deploy_ec2.sh)"
+          PARAMS_JSON="$(python -c '
+          import json, os
+          b64 = os.environ["DEPLOY_B64"]
+          sha = os.environ["TARGET_SHA"]
+          cmds = [
+              f"echo {b64} | base64 -d > /opt/mlforge/deploy_ec2.sh",
+              "chmod 700 /opt/mlforge/deploy_ec2.sh",
+              f"/opt/mlforge/deploy_ec2.sh {sha}",
+          ]
+          print(json.dumps({"commands": cmds}))
+          ')"
+          CMD_ID="$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
+            --parameters "${PARAMS_JSON}" \
+            --query "Command.CommandId" \
+            --output text)"
+          echo "SSM CommandId: ${CMD_ID}"
+          aws ssm wait command-executed \
+            --command-id "${CMD_ID}" \
+            --instance-id "${{ vars.EC2_INSTANCE_ID }}" || true
+          STATUS="$(aws ssm get-command-invocation \
+            --command-id "${CMD_ID}" \
+            --instance-id "${{ vars.EC2_INSTANCE_ID }}" \
+            --query "Status" \
+            --output text)"
+          aws ssm get-command-invocation \
+            --command-id "${CMD_ID}" \
+            --instance-id "${{ vars.EC2_INSTANCE_ID }}" \
+            --query "StandardOutputContent" \
+            --output text
+          if [[ "${STATUS}" != "Success" ]]; then
+            aws ssm get-command-invocation \
+              --command-id "${CMD_ID}" \
+              --instance-id "${{ vars.EC2_INSTANCE_ID }}" \
+              --query "StandardErrorContent" \
+              --output text
+            exit 1
+          fi
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+
+      - name: Run post-deploy smoke tests against EC2 endpoint
+        run: >
+          uv run python scripts/ci_smoke_test.py
+          --base-url "${{ vars.EC2_API_URL }}"
+          --timeout 180

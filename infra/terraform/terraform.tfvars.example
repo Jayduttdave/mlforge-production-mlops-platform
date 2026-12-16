@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (gitignored) before running `terraform plan` / `terraform apply`.
+aws_region        = "us-east-1"
+project_name      = "mlforge"
+environment       = "prod"
+instance_type     = "t3.small"
+root_volume_size  = 20
+github_repository = "your-github-username/mlforge"
+github_branch     = "main"
+allowed_api_cidr  = "0.0.0.0/0"
+log_retention_days = 14
